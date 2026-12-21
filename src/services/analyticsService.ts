@@ -3,6 +3,9 @@ import { getAnalytics, logEvent, setAnalyticsCollectionEnabled } from '@react-na
 export type JoinMethod = 'code' | 'qr_camera' | 'qr_gallery';
 export type JoinFailureReason = 'not_found' | 'error';
 export type HistorySource = 'list' | 'detail';
+export type LocationSource = 'foreground' | 'background';
+// 'system': the OS reported an error. 'send': the position couldn't be saved.
+export type LocationFailureStage = 'system' | 'send';
 
 // Analytics must never break the feature it's measuring, so failures are only logged.
 const safely = (action: () => unknown) => {
@@ -47,4 +50,8 @@ export const analyticsService = {
     // Tapping Delete only opens a confirmation, so the tap and the deletion are counted apart.
     historyDeleteClicked: (source: HistorySource) => log('history_delete_clicked', { source }),
     historyDeleted: (source: HistorySource) => log('history_deleted', { source }),
+    locationStartFailed: (reason: string) => log('location_start_failed', { reason }),
+    locationUpdateFailed: (stage: LocationFailureStage, source: LocationSource, reason: string) =>
+        log('location_update_failed', { stage, source, reason }),
+    backgroundLocationSession: (params: Record<string, number>) => log('location_background_session', params),
 };

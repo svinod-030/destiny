@@ -1,51 +1,69 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ARRIVAL_THRESHOLD_METERS, distanceViaStops } from './geo';
+import { ARRIVAL_THRESHOLD_METERS, distanceInMeters } from './geo';
+import { LatLng } from './polyline';
+import { progressOnPath } from './routeProgress';
+import { routeKeyFor } from './routeRefresh';
+import { stopsToVisit } from './visitedStops';
 
 interface Point {
     lat: number;
     lng: number;
 }
 
-// A snapshot of the last real route this phone fetched (the road time from where the
-// person was then, via the stops, to the destination). Location updates between route
-// refreshes - including those sent from the background task, where no screen is
-// mounted - scale that time by how much of the way is left, so the ETA written to
-// Firestore tracks actual progress without a Directions call per update.
+// The last real route this phone fetched. Every location update - including those sent
+// from the background task, where no screen is mounted - is placed on its line to work
+// out the road distance and time left, without a Routes call per update.
 export interface EtaAnchor {
     journeyId: string;
     durationSeconds: number;
-    // Straight-line length of the path (via the stops ahead) from where the route started.
-    baselineMeters: number;
-    stops: Point[];
+    distanceMeters: number;
+    path: LatLng[];
     destination: Point;
+    // The journey's stops and which route (stops plus destination) this one is for.
+    stops?: Point[];
+    routeKey?: string;
+    // How far along the line the last position was.
+    alongMeters?: number;
 }
 
-// Past this multiple of the fetched time the estimate stops being believable (the person
-// has gone far off the route); better to show nothing than a huge number.
-const MAX_RATIO = 3;
-const MIN_BASELINE_METERS = 50;
+export interface RouteProgress {
+    etaSeconds: number;
+    remainingMeters: number;
+    alongMeters: number;
+}
 
-export const estimateEtaSeconds = (anchor: EtaAnchor, pos: Point): number | null => {
-    if (anchor.baselineMeters < MIN_BASELINE_METERS) return null;
-    const remaining = distanceViaStops(pos, anchor.stops, anchor.destination);
-    if (remaining <= ARRIVAL_THRESHOLD_METERS) return 0;
-    const ratio = remaining / anchor.baselineMeters;
-    if (ratio > MAX_RATIO) return null;
-    return Math.round(anchor.durationSeconds * ratio);
+/** Road distance and time left from a position, or null when it's off the route. */
+export const estimateProgress = (anchor: EtaAnchor, pos: Point): RouteProgress | null => {
+    // Anchors saved by an older version of the app have no line to follow.
+    if (!anchor.path) return null;
+    if (distanceInMeters(pos.lat, pos.lng, anchor.destination.lat, anchor.destination.lng) <= ARRIVAL_THRESHOLD_METERS) {
+        return { etaSeconds: 0, remainingMeters: 0, alongMeters: anchor.alongMeters ?? 0 };
+    }
+
+    const progress = progressOnPath(anchor.path, pos, anchor.alongMeters);
+    if (!progress || progress.totalMeters === 0) return null;
+
+    const left = 1 - progress.alongMeters / progress.totalMeters;
+    return {
+        etaSeconds: Math.round(anchor.durationSeconds * left),
+        remainingMeters: Math.round(anchor.distanceMeters * left),
+        alongMeters: progress.alongMeters,
+    };
 };
 
 export const buildEtaAnchor = (
     journeyId: string,
-    durationSeconds: number,
-    origin: Point,
-    stops: Point[],
-    destination: Point
+    route: { durationSeconds: number; distanceMeters: number; coordinates: LatLng[] },
+    destination: Point,
+    stops: Point[] = []
 ): EtaAnchor => ({
     journeyId,
-    durationSeconds,
-    baselineMeters: distanceViaStops(origin, stops, destination),
-    stops,
+    durationSeconds: route.durationSeconds,
+    distanceMeters: route.distanceMeters,
+    path: route.coordinates,
     destination,
+    stops,
+    routeKey: routeKeyFor(stops, destination),
 });
 
 const ANCHOR_KEY = 'destiny-eta-anchor';
@@ -70,9 +88,17 @@ const getEtaAnchor = async (): Promise<EtaAnchor | null> => {
     return memoryAnchor;
 };
 
-/** ETA in seconds for a position on this journey, or null when no route is known. */
-export const currentEtaSeconds = async (journeyId: string, pos: Point): Promise<number | null> => {
+/** Progress for a position on this journey, or null when there's no route to measure on. */
+export const currentProgress = async (
+    journeyId: string,
+    pos: Point
+): Promise<(RouteProgress & { routeKey?: string }) | null> => {
     const anchor = await getEtaAnchor();
     if (!anchor || anchor.journeyId !== journeyId) return null;
-    return estimateEtaSeconds(anchor, pos);
+    // Every position passes through here, so this is where reached stops get noticed.
+    await stopsToVisit(journeyId, anchor.stops ?? [], pos);
+    const progress = estimateProgress(anchor, pos);
+    if (!progress) return null;
+    anchor.alongMeters = progress.alongMeters;
+    return { ...progress, routeKey: anchor.routeKey };
 };

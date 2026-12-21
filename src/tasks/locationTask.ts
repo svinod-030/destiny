@@ -3,7 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { LocationObject } from 'expo-location';
 import { journeyService } from '../services/journeyService';
 import { distanceInMeters, hasArrived } from '../utils/geo';
-import { currentEtaSeconds } from '../utils/etaAnchor';
+import { currentProgress } from '../utils/etaAnchor';
+import { recordLocationSent, reportLocationFailure } from '../utils/locationDiagnostics';
 
 export const BACKGROUND_LOCATION_TASK = 'destiny-background-location';
 
@@ -28,10 +29,15 @@ export const clearBackgroundLocationTarget = () => AsyncStorage.removeItem(TARGE
 TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
     if (error) {
         console.error('Background location task error:', error);
+        reportLocationFailure('system', 'background', error);
         return;
     }
 
-    const location = (data as { locations?: LocationObject[] } | undefined)?.locations?.[0];
+    // Updates held back by the OS arrive together, oldest first; only the newest is current.
+    const location = (data as { locations?: LocationObject[] } | undefined)?.locations?.reduce<LocationObject | undefined>(
+        (newest, next) => (!newest || next.timestamp >= newest.timestamp ? next : newest),
+        undefined
+    );
     if (!location) return;
 
     try {
@@ -47,7 +53,7 @@ TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
               )
             : false;
 
-        const eta = await currentEtaSeconds(journeyId, {
+        const progress = await currentProgress(journeyId, {
             lat: location.coords.latitude,
             lng: location.coords.longitude,
         });
@@ -58,9 +64,13 @@ TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
             location.coords.longitude,
             location.coords.heading,
             arrived,
-            eta
+            progress?.etaSeconds,
+            progress?.remainingMeters,
+            progress?.routeKey
         );
+        await recordLocationSent({ lat: location.coords.latitude, lng: location.coords.longitude }, location.timestamp);
     } catch (e) {
         console.error('Failed to push background location:', e);
+        reportLocationFailure('send', 'background', e);
     }
 });

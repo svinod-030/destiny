@@ -21,6 +21,7 @@ import { journeyService } from '../services/journeyService';
 import { placesService, PlaceSuggestion } from '../services/placesService';
 import { Destination } from '../types/journey';
 import { distanceInMeters, sortByDistanceFromPoint } from '../utils/geo';
+import { regionAround } from '../utils/mapRegion';
 import { useThemeColors } from '../utils/theme';
 import { StopsDragList, DraggableStop } from './StopsDragList';
 
@@ -112,6 +113,18 @@ export function EditStopsModal({ visible, onClose, journeyId, destination, initi
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [searchQuery]);
 
+    // Centred on whichever point is the destination now, with every stop in view.
+    const fitMap = (duration = 400) => {
+        const [current] = pointsRef.current;
+        if (current) mapRef.current?.animateToRegion(regionAround(current, pointsRef.current), duration);
+    };
+
+    // Re-centre when another point becomes the destination.
+    useEffect(() => {
+        fitMap();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [points[0]?.lat, points[0]?.lng]);
+
     const isDuplicate = (lat: number, lng: number) =>
         pointsRef.current.some((p) => distanceInMeters(p.lat, p.lng, lat, lng) < DUPLICATE_THRESHOLD_METERS);
 
@@ -166,6 +179,8 @@ export function EditStopsModal({ visible, onClose, journeyId, destination, initi
                 lat: details.lat,
                 lng: details.lng,
             });
+            // A searched place can be well outside what's on screen.
+            fitMap();
         } catch (error) {
             console.error('Failed to resolve place:', error);
             Alert.alert('Error', 'Could not load that place. Please try again.');
@@ -201,8 +216,6 @@ export function EditStopsModal({ visible, onClose, journeyId, destination, initi
         }
     };
 
-    const mapCenter = points[0] ?? destination;
-
     return (
         <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
             <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-900">
@@ -221,12 +234,10 @@ export function EditStopsModal({ visible, onClose, journeyId, destination, initi
                         <MapView
                             ref={mapRef}
                             style={{ flex: 1 }}
-                            initialRegion={{
-                                latitude: mapCenter.lat,
-                                longitude: mapCenter.lng,
-                                latitudeDelta: 0.05,
-                                longitudeDelta: 0.05,
-                            }}
+                            initialRegion={regionAround(destination, [destination, ...initialStops])}
+                            // In a modal on Android the initial region is applied before the map
+                            // has a size, which leaves it zoomed far out; set it again once ready.
+                            onMapReady={() => fitMap(0)}
                             onLongPress={handleLongPress}
                         >
                             {points.map((point, index) => (

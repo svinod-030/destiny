@@ -18,7 +18,7 @@ While you're actively part of a journey (from the moment you create or join one,
 - When you start or join a journey, you're asked whether to allow "Always" (background) location access so your position keeps updating for the group even while you're using another app, like Maps for directions. This is optional: if you decline or only grant "While Using the App," RoadTrip falls back to foreground-only tracking with no loss of functionality besides that pause when backgrounded.
 - Whenever background tracking is active, RoadTrip shows a persistent notification ("Journey in progress") for as long as it's happening, so it's never hidden from you.
 - Location is **not tracked at all** unless you are actively in a journey, and any background tracking stops the moment you leave or end that journey (which also removes the notification).
-- Your location, and your estimated time of arrival, are shared with the other members of the same journey (identified by a private journey code). Anyone who has that code can see the journey, so share it only with people you trust. We never publish your location.
+- Your location, your remaining distance and your estimated time of arrival are shared with the other members of the same journey (identified by a private journey code). Anyone who has that code can see the journey, so share it only with people you trust. We never publish your location.
 - To draw your driving route and estimate your arrival time, your current position is sent through our servers to Google Maps Platform.
 
 ### Device Identifier
@@ -42,6 +42,7 @@ We record these actions:
 - ending (with the number of members) or leaving a journey
 - opening your journey history (with the number of journeys in it) or a past journey
 - repeating or deleting a past journey
+- problems with location sharing: when it fails to start or to send an update (with a short error code), and, after the app has been in the background during a journey, how long it was there, how many updates were sent, how delayed they were and how far in metres the last one sent was from where you ended up
 
 The events we record never include your name, your location, a destination or a journey code.
 
@@ -49,7 +50,7 @@ Google Analytics also collects some information automatically, such as an app in
 
 ## How Journey Data Is Stored and Deleted
 
-While a journey is active, its destination, stops and each member's name, location and estimated arrival time are stored in a Firestore database (provided by Google Firebase) so they can sync live between everyone's devices. When the journey creator ends the journey, that live data, including everyone's locations, is **deleted immediately**. The journey history described above is kept until you delete it. If you leave a journey without ending it, your location is removed from that journey, though the journey itself continues to exist for the remaining members until they end it.
+While a journey is active, its destination, stops and each member's name, location, remaining distance and estimated arrival time are stored in a Firestore database (provided by Google Firebase) so they can sync live between everyone's devices. When the journey creator ends the journey, that live data, including everyone's locations, is **deleted immediately**. The journey history described above is kept until you delete it. If you leave a journey without ending it, your location is removed from that journey, though the journey itself continues to exist for the remaining members until they end it.
 
 ## Third-Party Services
 
