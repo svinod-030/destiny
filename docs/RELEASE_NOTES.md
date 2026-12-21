@@ -5,7 +5,7 @@
 - Invite your group with a 6-character journey code or a scannable QR code
 - Live shared map shows every member's name, avatar color, and real-time distance to the destination
 - Creators can end a journey for everyone; members can leave at any time
-- Journey History tracks every past journey — destination, stops, your role, and start/end times — synced to your account so it's preserved across reinstalls; expand any entry to see its full route, or repeat it as a new journey
+- Journey History tracks every past journey — destination, stops, members, your role, and start/end times. Expand any entry to see its full route, repeat it as a new journey, or delete it from your history. History isn't restored if you reinstall the app
 
 **Live Location Sharing**
 - Foreground location tracking works immediately with no special permission needed
@@ -31,5 +31,6 @@
 
 **Privacy**
 - No accounts or login — just a display name, nothing else to set up
-- The app may show ads via Google AdMob to support free availability; ad display is controlled remotely and isn't always on. No other analytics or tracking SDKs are used
+- The app may show ads via Google AdMob to support free availability; ad display is controlled remotely and isn't always on
+- Usage analytics (Google Analytics for Firebase) show which features get used. The events we record never include your name, location, destinations or journey codes
 - Full privacy policy available in-app and on GitHub

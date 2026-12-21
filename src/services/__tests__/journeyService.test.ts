@@ -93,7 +93,7 @@ describe('journeyService', () => {
 
             const result = await journeyService.joinJourney('ABC123', 'member-uid', 'Sam');
 
-            expect(result).not.toBeNull();
+            expect(result?.isNewMember).toBe(true);
             expect(updateDoc).toHaveBeenCalledTimes(1);
             const [, update] = (updateDoc as jest.Mock).mock.calls[0];
             expect(update['members.member-uid']).toMatchObject({ id: 'member-uid', name: 'Sam', isCreator: false });
@@ -105,8 +105,9 @@ describe('journeyService', () => {
                 data: () => JSON.parse(JSON.stringify(existingJourney)),
             });
 
-            await journeyService.joinJourney('ABC123', 'creator-uid', 'Alex');
+            const result = await journeyService.joinJourney('ABC123', 'creator-uid', 'Alex');
 
+            expect(result?.isNewMember).toBe(false);
             expect(updateDoc).not.toHaveBeenCalled();
         });
     });

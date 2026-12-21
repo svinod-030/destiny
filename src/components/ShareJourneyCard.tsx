@@ -4,8 +4,11 @@ import QRCode from 'react-native-qrcode-svg';
 import { Ionicons } from '@expo/vector-icons';
 import ViewShot from 'react-native-view-shot';
 import Share from 'react-native-share';
+import { analyticsService } from '../services/analyticsService';
 
-const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.vinodsigadana.destiny';
+// The referrer lets Analytics tell installs that came from an invite apart from the rest.
+const PLAY_STORE_URL =
+    'https://play.google.com/store/apps/details?id=com.vinodsigadana.destiny&referrer=utm_source%3Dinvite%26utm_medium%3Dshare';
 
 interface ShareJourneyCardProps {
     journeyId: string;
@@ -22,12 +25,13 @@ export const ShareJourneyCard: React.FC<ShareJourneyCardProps> = ({ journeyId, o
             const uri = await viewShotRef.current?.capture?.();
             const message = `Join my journey on RoadTrip! Enter this code: ${journeyId}\n\nDon't have the app? Download it here: ${PLAY_STORE_URL}`;
 
-            await Share.open({
+            const result = await Share.open({
                 title: 'Join my journey on RoadTrip',
                 message,
                 url: uri,
                 type: 'image/png',
             });
+            if (!result?.dismissedAction) analyticsService.inviteShared();
         } catch (error: any) {
             if (error?.message !== 'User did not share') {
                 console.error('Share failed:', error);

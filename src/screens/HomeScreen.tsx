@@ -7,6 +7,7 @@ import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { journeyService } from '../services/journeyService';
 import { journeyHistoryService } from '../services/journeyHistoryService';
+import { analyticsService } from '../services/analyticsService';
 import { placesService, PlaceSuggestion } from '../services/placesService';
 import { useAuthStore } from '../store/useAuthStore';
 import { useJourneyStore } from '../store/useJourneyStore';
@@ -378,6 +379,7 @@ export default function HomeScreen({ navigation, route }: any) {
             }));
 
             const journeyId = await journeyService.createJourney(destination, uid, name, stops);
+            analyticsService.journeyCreated(stops.length);
             setActiveJourney(journeyId, 'creator');
             const historyEntry = {
                 id: journeyId,

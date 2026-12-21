@@ -25,6 +25,7 @@ import { showArrivalNotification, showMemberJoinedNotification, showMemberLeftNo
 import { toHistoryMembers } from '../utils/historyMembers';
 import { openDirections } from '../utils/openDirections';
 import { useJourneyRoute } from '../hooks/useJourneyRoute';
+import { analyticsService } from '../services/analyticsService';
 import AdBanner from '../components/AdBanner';
 
 const getFitCoordinates = (journey: Journey) => [
@@ -115,7 +116,8 @@ export default function JourneyMapScreen({ navigation }: any) {
                     Object.keys(previous.members).sort().join() !== Object.keys(updated.members).sort().join();
                 const stopsChanged =
                     !!previous && JSON.stringify(previous.stops ?? []) !== JSON.stringify(updated.stops ?? []);
-                if (membersChanged || stopsChanged) {
+                // The first snapshot syncs too: people may have left while this screen was closed.
+                if (!previous || membersChanged || stopsChanged) {
                     syncHistory(updated);
                 }
                 journeyRef.current = updated;
@@ -216,8 +218,10 @@ export default function JourneyMapScreen({ navigation }: any) {
                         try {
                             if (isCreator) {
                                 await journeyService.endJourney(journeyId);
+                                analyticsService.journeyEnded(Object.keys(journey.members).length);
                             } else {
                                 await journeyService.leaveJourney(journeyId, uid);
+                                analyticsService.journeyLeft();
                             }
                             addHistoryEntry({
                                 id: journey.id,
@@ -376,7 +380,10 @@ export default function JourneyMapScreen({ navigation }: any) {
 
                 <View className="absolute top-4 right-4 gap-3 items-end">
                     <TouchableOpacity
-                        onPress={() => setShareVisible(true)}
+                        onPress={() => {
+                            analyticsService.inviteOpened();
+                            setShareVisible(true);
+                        }}
                         accessibilityRole="button"
                         accessibilityLabel="Share journey invite"
                         accessibilityHint="Opens your journey code and QR code to share with others"
