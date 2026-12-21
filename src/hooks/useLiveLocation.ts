@@ -8,7 +8,7 @@ import {
 } from '../tasks/locationTask';
 import { showJourneyNotification, dismissJourneyNotification } from '../utils/journeyNotification';
 import { distanceInMeters, hasArrived } from '../utils/geo';
-import { currentEtaSeconds, setEtaAnchor } from '../utils/etaAnchor';
+import { currentProgress, setEtaAnchor } from '../utils/etaAnchor';
 
 type Coordinate = { lat: number; lng: number };
 
@@ -20,7 +20,8 @@ interface UseLiveLocationOptions {
 }
 
 const WATCH_OPTIONS: Location.LocationOptions = {
-    accuracy: Location.Accuracy.Balanced,
+    // GPS-grade: the coarser setting can be ~100 m out, which shows up in the distances.
+    accuracy: Location.Accuracy.High,
     timeInterval: 8000,
     distanceInterval: 15,
 };
@@ -76,10 +77,10 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
                   )
                 : false;
 
-            return currentEtaSeconds(journeyId, {
+            return currentProgress(journeyId, {
                 lat: location.coords.latitude,
                 lng: location.coords.longitude,
-            }).then((eta) =>
+            }).then((progress) =>
                 journeyService.updateMemberLocation(
                     journeyId,
                     memberId,
@@ -87,7 +88,8 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
                     location.coords.longitude,
                     location.coords.heading,
                     arrived,
-                    eta
+                    progress?.etaSeconds,
+                    progress?.remainingMeters
                 )
             );
         };

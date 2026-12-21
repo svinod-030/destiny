@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { LocationObject } from 'expo-location';
 import { journeyService } from '../services/journeyService';
 import { distanceInMeters, hasArrived } from '../utils/geo';
-import { currentEtaSeconds } from '../utils/etaAnchor';
+import { currentProgress } from '../utils/etaAnchor';
 
 export const BACKGROUND_LOCATION_TASK = 'destiny-background-location';
 
@@ -47,7 +47,7 @@ TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
               )
             : false;
 
-        const eta = await currentEtaSeconds(journeyId, {
+        const progress = await currentProgress(journeyId, {
             lat: location.coords.latitude,
             lng: location.coords.longitude,
         });
@@ -58,7 +58,8 @@ TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
             location.coords.longitude,
             location.coords.heading,
             arrived,
-            eta
+            progress?.etaSeconds,
+            progress?.remainingMeters
         );
     } catch (e) {
         console.error('Failed to push background location:', e);

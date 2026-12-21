@@ -17,6 +17,8 @@ export interface JourneyMember {
     // Seconds of travel left to the destination as of `updatedAt`, worked out on the
     // member's own phone from its road route. Null/absent when no route is known.
     etaSeconds?: number | null;
+    // Road metres left to the destination (via the stops), measured the same way.
+    remainingMeters?: number | null;
     updatedAt: string | null;
 }
 

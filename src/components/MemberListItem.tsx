@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { JourneyMember, Destination } from '../types/journey';
@@ -12,8 +12,7 @@ interface MemberListItemProps {
     // Journey stops, in visiting order. The distance shown follows the stops still ahead
     // of this member instead of cutting straight to the destination.
     stops?: Destination[];
-    // The viewer's own road route (distance and time via the stops). Only the viewer has
-    // one, so only their row uses it; everyone else gets the straight-line estimate.
+    // The viewer's own road route, used on their row until their first progress update.
     route?: { distanceMeters: number; durationSeconds: number } | null;
     onPress?: () => void;
     // When given, shows a directions button that opens this member's location in Maps.
@@ -23,6 +22,8 @@ interface MemberListItemProps {
 // A travel time is only believable while the member's phone is still reporting; after
 // this long without an update (phone off, no signal) it's hidden rather than shown stale.
 const ETA_FRESH_MS = 15 * 60_000;
+// Older than this and the row says how old it is, so it isn't read as live.
+const LIVE_MS = 2 * 60_000;
 
 export const MemberListItem: React.FC<MemberListItemProps> = ({ member, destination, isSelf, stops = [], route, onPress, onNavigate }) => {
     const hasLocation = member.lat != null && member.lng != null;
@@ -31,25 +32,38 @@ export const MemberListItem: React.FC<MemberListItemProps> = ({ member, destinat
     const directMeters = here ? distanceInMeters(here.lat, here.lng, destination.lat, destination.lng) : null;
     const arrived = directMeters != null && hasArrived(directMeters);
 
+    // Ages the "updated ... ago" text while no new position is coming in.
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 30_000);
+        return () => clearInterval(timer);
+    }, []);
+
     let statusLabel = 'Waiting for location…';
     if (here && directMeters != null) {
         if (arrived) {
             statusLabel = 'Arrived';
-        } else if (isSelf && route) {
-            statusLabel = `${formatDistance(route.distanceMeters)} · ${formatDuration(route.durationSeconds)}`;
         } else {
-            const stopsLeft = stopsAheadOf(here, stops, destination).length;
-            const meters = stopsLeft > 0 ? distanceViaStops(here, stops, destination) : directMeters;
             const updatedMs = member.updatedAt ? new Date(member.updatedAt).getTime() : 0;
-            const etaIsFresh = member.etaSeconds != null && Date.now() - updatedMs <= ETA_FRESH_MS;
+            const age = Math.max(0, now - updatedMs);
 
-            statusLabel = `~${formatDistance(meters)}`;
-            if (etaIsFresh) {
-                statusLabel += ` · ${formatDuration(member.etaSeconds as number)}`;
-            } else if (stopsLeft > 0) {
-                statusLabel += ' via stops';
+            if (member.remainingMeters != null) {
+                // Measured along the road by that member's own phone.
+                statusLabel = formatDistance(member.remainingMeters);
+                if (member.etaSeconds != null && age <= ETA_FRESH_MS) {
+                    statusLabel += ` · ${formatDuration(member.etaSeconds)}`;
+                }
+            } else if (isSelf && route) {
+                statusLabel = `${formatDistance(route.distanceMeters)} · ${formatDuration(route.durationSeconds)}`;
             } else {
-                statusLabel = formatDistance(meters);
+                // No road figure from them (no route yet, or an older app): straight lines.
+                const stopsLeft = stopsAheadOf(here, stops, destination).length;
+                const meters = stopsLeft > 0 ? distanceViaStops(here, stops, destination) : directMeters;
+                statusLabel = `~${formatDistance(meters)}${stopsLeft > 0 ? ' via stops' : ''}`;
+            }
+
+            if (updatedMs && age > LIVE_MS) {
+                statusLabel += ` · updated ${formatDuration(age / 1000)} ago`;
             }
         }
     }

@@ -114,7 +114,8 @@ export const journeyService = {
         lng: number,
         heading?: number | null,
         hasArrived?: boolean,
-        etaSeconds?: number | null
+        etaSeconds?: number | null,
+        remainingMeters?: number | null
     ): Promise<void> => {
         const journeyRef = doc(db, JOURNEYS_COLLECTION, journeyId);
         const now = new Date().toISOString();
@@ -125,6 +126,7 @@ export const journeyService = {
             [`members.${memberId}.heading`]: heading ?? null,
             [`members.${memberId}.updatedAt`]: now,
             [`members.${memberId}.etaSeconds`]: hasArrived ? 0 : etaSeconds ?? null,
+            [`members.${memberId}.remainingMeters`]: hasArrived ? 0 : remainingMeters ?? null,
             lastUpdatedAt: now,
         };
         if (hasArrived) {
@@ -133,6 +135,22 @@ export const journeyService = {
         }
 
         await updateDoc(journeyRef, updates);
+    },
+
+    /**
+     * Updates only the road distance and time left, without touching the position: used
+     * when a new route arrives, so someone standing still doesn't have to move first.
+     */
+    updateMemberProgress: async (
+        journeyId: string,
+        memberId: string,
+        etaSeconds: number,
+        remainingMeters: number
+    ): Promise<void> => {
+        await updateDoc(doc(db, JOURNEYS_COLLECTION, journeyId), {
+            [`members.${memberId}.etaSeconds`]: etaSeconds,
+            [`members.${memberId}.remainingMeters`]: remainingMeters,
+        });
     },
 
     /**

@@ -5,7 +5,9 @@ import { useFeatureFlagsStore } from '../store/useFeatureFlagsStore';
 import { directionsService, JourneyRoute } from '../services/directionsService';
 import { hasArrived, distanceInMeters } from '../utils/geo';
 import { LastFetch, routeKeyFor, shouldRefreshRoute, stopsStillAhead } from '../utils/routeRefresh';
-import { buildEtaAnchor, setEtaAnchor } from '../utils/etaAnchor';
+import { buildEtaAnchor, currentProgress, setEtaAnchor } from '../utils/etaAnchor';
+import { progressOnPath } from '../utils/routeProgress';
+import { journeyService } from '../services/journeyService';
 
 /**
  * Driving route from the viewer's own position, through the journey's stops (in
@@ -54,7 +56,8 @@ export const useJourneyRoute = (journey: Journey | null, uid: string | null) => 
 
         const stops = stopsStillAhead(journey.stops ?? [], origin);
         const routeKey = routeKeyFor(stops, destination);
-        if (inFlightRef.current || !shouldRefreshRoute(lastFetchRef.current, origin, routeKey, Date.now())) return;
+        const offRoute = !!route && !progressOnPath(route.coordinates, origin);
+        if (inFlightRef.current || !shouldRefreshRoute(lastFetchRef.current, origin, routeKey, Date.now(), offRoute)) return;
 
         inFlightRef.current = true;
         setIsLoading(true);
@@ -63,10 +66,21 @@ export const useJourneyRoute = (journey: Journey | null, uid: string | null) => 
             .then((result) => {
                 lastFetchRef.current = { origin, routeKey, at: Date.now(), failed: false };
                 setRoute(result);
-                // Everyone's phone writes its own travel time; this is what it's scaled from.
-                setEtaAnchor(
-                    buildEtaAnchor(journey.id, result.durationSeconds, origin, journey.stops ?? [], destination)
-                ).catch(() => { });
+                // Everyone's phone writes its own distance and time left, measured on this
+                // line. Share them now rather than waiting for the next movement.
+                setEtaAnchor(buildEtaAnchor(journey.id, result, destination))
+                    .then(async () => {
+                        const progress = await currentProgress(journey.id, origin);
+                        if (progress && uid) {
+                            await journeyService.updateMemberProgress(
+                                journey.id,
+                                uid,
+                                progress.etaSeconds,
+                                progress.remainingMeters
+                            );
+                        }
+                    })
+                    .catch((error) => console.warn('Could not share route progress:', error?.message ?? error));
             })
             .catch((error) => {
                 // No line is a fine fallback; log once per attempt and back off (see routeRefresh).

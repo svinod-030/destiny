@@ -281,13 +281,20 @@ export default function JourneyMapScreen({ navigation }: any) {
 
     // Closest to finishing first, measured along the stops still ahead (same measure the
     // rows show) rather than straight to the destination.
-    const remaining = (m: { lat: number | null; lng: number | null }) =>
+    const remaining = (m: { lat: number | null; lng: number | null; remainingMeters?: number | null }) =>
+        m.remainingMeters ??
         distanceViaStops({ lat: m.lat as number, lng: m.lng as number }, journey.stops ?? [], journey.destination);
     const members = Object.values(journey.members).sort((a, b) => {
         if (a.lat == null || a.lng == null) return 1;
         if (b.lat == null || b.lng == null) return -1;
         return remaining(a) - remaining(b);
     });
+
+    // The header follows the viewer's live progress; the fetched route is only refreshed
+    // now and then.
+    const me = uid ? journey.members[uid] : undefined;
+    const headerDistance = me?.remainingMeters ?? route?.distanceMeters;
+    const headerDuration = me?.etaSeconds ?? route?.durationSeconds;
 
     return (
         <SafeAreaView className="flex-1 bg-gray-50 dark:bg-gray-900" edges={['bottom', 'left', 'right']}>
@@ -424,12 +431,12 @@ export default function JourneyMapScreen({ navigation }: any) {
                                 ? ` · ${journey.stops.length} ${journey.stops.length === 1 ? 'stop' : 'stops'}`
                                 : ''}
                         </Text>
-                        {route && (
+                        {route && headerDistance != null && headerDuration != null && (
                             <Text
                                 className="text-ocean-600 dark:text-ocean-400 text-xs font-bold mt-0.5"
                                 numberOfLines={1}
                             >
-                                {formatDuration(route.durationSeconds)} · {formatDistance(route.distanceMeters)} to
+                                {formatDuration(headerDuration)} · {formatDistance(headerDistance)} to
                                 destination
                                 {(journey.stops?.length ?? 0) > 0 ? ' via stops' : ''}
                             </Text>

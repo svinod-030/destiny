@@ -112,6 +112,18 @@ describe('journeyService', () => {
         });
     });
 
+    describe('updateMemberProgress', () => {
+        test('writes road distance and time without touching the position', async () => {
+            await journeyService.updateMemberProgress('ABC123', 'member-uid', 900, 12_300);
+
+            const [, update] = (updateDoc as jest.Mock).mock.calls[0];
+            expect(update).toEqual({
+                'members.member-uid.etaSeconds': 900,
+                'members.member-uid.remainingMeters': 12_300,
+            });
+        });
+    });
+
     describe('updateMemberLocation', () => {
         test('writes location fields using the member-scoped dot path', async () => {
             await journeyService.updateMemberLocation('ABC123', 'member-uid', 12.34, 56.78, 90);

@@ -58,3 +58,17 @@ describe('stopsStillAhead', () => {
         expect(stopsStillAhead(stops, origin)).toEqual([stops[1], stops[2]]);
     });
 });
+
+describe('shouldRefreshRoute off the route', () => {
+    const last = { origin: { lat: 17.2, lng: 78.2 }, routeKey: 'k', at: 0, failed: false };
+    const moved = { lat: 17.203, lng: 78.2 }; // about 330 m on
+
+    it('refetches sooner and after less movement than on the route', () => {
+        expect(shouldRefreshRoute(last, moved, 'k', 60_000)).toBe(false);
+        expect(shouldRefreshRoute(last, moved, 'k', 60_000, true)).toBe(true);
+    });
+
+    it('still waits a little between calls', () => {
+        expect(shouldRefreshRoute(last, moved, 'k', 10_000, true)).toBe(false);
+    });
+});
