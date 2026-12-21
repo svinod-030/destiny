@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import * as Location from 'expo-location';
 import { journeyService } from '../services/journeyService';
 import {
@@ -15,6 +16,14 @@ import {
 } from '../utils/journeyNotification';
 import { distanceInMeters, hasArrived } from '../utils/geo';
 import { currentProgress, setEtaAnchor } from '../utils/etaAnchor';
+import { analyticsService } from '../services/analyticsService';
+import {
+    beginBackgroundSession,
+    clearLocationDiagnostics,
+    endBackgroundSession,
+    failureReason,
+    reportLocationFailure,
+} from '../utils/locationDiagnostics';
 
 type Coordinate = { lat: number; lng: number };
 
@@ -59,6 +68,7 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
     const [isBackgroundEnabled, setIsBackgroundEnabled] = useState(false);
     const [showBackgroundPrompt, setShowBackgroundPrompt] = useState(false);
     const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
+    const sharesInBackgroundRef = useRef(false);
 
     // The journey's destination is known asynchronously (after the Firestore doc
     // loads), slightly after tracking starts - a ref lets the location callbacks
@@ -105,7 +115,10 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
 
         const startForegroundWatch = async () => {
             subscriptionRef.current = await Location.watchPositionAsync(WATCH_OPTIONS, (location) => {
-                pushLocation(location).catch((error) => console.error('Failed to push location:', error));
+                pushLocation(location).catch((error) => {
+                    console.error('Failed to push location:', error);
+                    reportLocationFailure('send', 'foreground', error);
+                });
             });
         };
 
@@ -117,9 +130,13 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
             }
             if (isMounted) setPermissionDenied(false);
 
+            // A spell still open here means the app was killed while in the background.
+            await endBackgroundSession(true);
+
             const { status: backgroundStatus } = await Location.getBackgroundPermissionsAsync();
             if (backgroundStatus === 'granted') {
                 if (isMounted) setIsBackgroundEnabled(true);
+                sharesInBackgroundRef.current = true;
                 await startBackgroundUpdates(journeyId, memberId, destinationRef.current);
             } else {
                 if (isMounted) setShowBackgroundPrompt(true);
@@ -127,10 +144,23 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
             }
         };
 
-        start().catch((error) => console.error('Failed to start location sharing:', error));
+        // Only measured with background access: without it, pausing is expected.
+        const appState = AppState.addEventListener('change', (state) => {
+            if (!sharesInBackgroundRef.current) return;
+            if (state === 'background') beginBackgroundSession();
+            else if (state === 'active') endBackgroundSession(false);
+        });
+
+        start().catch((error) => {
+            console.error('Failed to start location sharing:', error);
+            analyticsService.locationStartFailed(failureReason(error));
+        });
 
         return () => {
             isMounted = false;
+            appState.remove();
+            sharesInBackgroundRef.current = false;
+            clearLocationDiagnostics();
             subscriptionRef.current?.remove();
             subscriptionRef.current = null;
             clearBackgroundLocationTarget().catch(() => { });
@@ -151,7 +181,13 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
 
         subscriptionRef.current?.remove();
         subscriptionRef.current = null;
-        await startBackgroundUpdates(journeyId, memberId, destinationRef.current);
+        try {
+            await startBackgroundUpdates(journeyId, memberId, destinationRef.current);
+        } catch (error) {
+            analyticsService.locationStartFailed(failureReason(error));
+            throw error;
+        }
+        sharesInBackgroundRef.current = true;
         setIsBackgroundEnabled(true);
         return true;
     };

@@ -42,6 +42,7 @@ We record these actions:
 - ending (with the number of members) or leaving a journey
 - opening your journey history (with the number of journeys in it) or a past journey
 - repeating or deleting a past journey
+- problems with location sharing: when it fails to start or to send an update (with a short error code), and, after the app has been in the background during a journey, how long it was there, how many updates were sent, how delayed they were and how far in metres the last one sent was from where you ended up
 
 The events we record never include your name, your location, a destination or a journey code.
 

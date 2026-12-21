@@ -4,6 +4,7 @@ import type { LocationObject } from 'expo-location';
 import { journeyService } from '../services/journeyService';
 import { distanceInMeters, hasArrived } from '../utils/geo';
 import { currentProgress } from '../utils/etaAnchor';
+import { recordLocationSent, reportLocationFailure } from '../utils/locationDiagnostics';
 
 export const BACKGROUND_LOCATION_TASK = 'destiny-background-location';
 
@@ -28,6 +29,7 @@ export const clearBackgroundLocationTarget = () => AsyncStorage.removeItem(TARGE
 TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
     if (error) {
         console.error('Background location task error:', error);
+        reportLocationFailure('system', 'background', error);
         return;
     }
 
@@ -65,7 +67,9 @@ TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
             progress?.etaSeconds,
             progress?.remainingMeters
         );
+        await recordLocationSent({ lat: location.coords.latitude, lng: location.coords.longitude }, location.timestamp);
     } catch (e) {
         console.error('Failed to push background location:', e);
+        reportLocationFailure('send', 'background', e);
     }
 });

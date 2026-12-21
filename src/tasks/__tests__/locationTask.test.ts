@@ -9,6 +9,10 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('../../services/journeyService', () => ({
     journeyService: { updateMemberLocation: jest.fn(() => Promise.resolve()) },
 }));
+jest.mock('../../utils/locationDiagnostics', () => ({
+    recordLocationSent: jest.fn(() => Promise.resolve()),
+    reportLocationFailure: jest.fn(),
+}));
 jest.mock('../../utils/etaAnchor', () => ({ currentProgress: jest.fn(() => Promise.resolve(null)) }));
 
 const runTask = (TaskManager.defineTask as jest.Mock).mock.calls[0][1];
