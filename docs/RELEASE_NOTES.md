@@ -5,7 +5,7 @@
 - Invite your group with a 6-character journey code or a scannable QR code
 - Live shared map shows every member's name, avatar color, and real-time distance to the destination
 - Creators can end a journey for everyone; members can leave at any time
-- Journey History tracks every past journey — destination, stops, members, your role, and start/end times — synced to your account so it's preserved across reinstalls; expand any entry to see its full route, or repeat it as a new journey, or delete it from your history
+- Journey History tracks every past journey — destination, stops, members, your role, and start/end times. Expand any entry to see its full route, repeat it as a new journey, or delete it from your history. History isn't restored if you reinstall the app
 
 **Live Location Sharing**
 - Foreground location tracking works immediately with no special permission needed

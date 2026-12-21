@@ -28,7 +28,7 @@ RoadTrip uses Firebase Anonymous Authentication to give your device a random, no
 If you scan a QR code to join a journey, RoadTrip briefly uses your camera to read the code. Nothing captured by the camera is stored, saved, or transmitted anywhere — it's used only to decode the QR code on your device in that moment.
 
 ### Journey History
-A list of journeys you've created or joined — destination, any intermediate stops, your role, timestamps, and the display names of the people who took part — is stored on your device and also synced to our Firestore database under your anonymous device ID. Only you can read or change your own history, and we don't sell it. You can delete any past journey from your history in the app. Deleting it doesn't remove the other members' own copies.
+A list of journeys you've created or joined — destination, any intermediate stops, your role, timestamps, and the display names of the people who took part — is stored on your device and also synced to our Firestore database under your anonymous device ID. Only you can read or change your own history, and we don't sell it. You can delete any past journey from your history in the app. Deleting it doesn't remove the other members' own copies. If you uninstall the app or clear its data, your history isn't restored when you reinstall. The copy stored in our database isn't removed automatically, so delete any entries you don't want kept before you uninstall.
 
 ### Usage Analytics
 RoadTrip uses Google Analytics for Firebase to understand which features people use, so we can improve the app.
