@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useJourneyHistoryStore } from '../store/useJourneyHistoryStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { journeyHistoryService } from '../services/journeyHistoryService';
+import { analyticsService } from '../services/analyticsService';
 import { getInitials } from '../utils/color';
 import { RouteList } from '../components/RouteList';
 import AdBanner from '../components/AdBanner';
@@ -14,6 +15,10 @@ export default function JourneyHistoryDetailScreen({ navigation, route }: any) {
     const entry = useJourneyHistoryStore((state) => state.entries.find((e) => e.id === entryId));
     const removeEntry = useJourneyHistoryStore((state) => state.removeEntry);
     const uid = useAuthStore((state) => state.uid);
+
+    useEffect(() => {
+        analyticsService.historyDetailViewed();
+    }, []);
 
     if (!entry) {
         return (
@@ -27,6 +32,7 @@ export default function JourneyHistoryDetailScreen({ navigation, route }: any) {
     const members = entry.members ?? [];
 
     const handleDelete = () => {
+        analyticsService.historyDeleteClicked('detail');
         Alert.alert(
             'Delete journey?',
             'This removes it from your history. The other members keep their own copies.',
@@ -36,6 +42,7 @@ export default function JourneyHistoryDetailScreen({ navigation, route }: any) {
                     text: 'Delete',
                     style: 'destructive',
                     onPress: async () => {
+                        analyticsService.historyDeleted('detail');
                         removeEntry(entry.id);
                         navigation.goBack();
                         if (uid) {
@@ -50,6 +57,7 @@ export default function JourneyHistoryDetailScreen({ navigation, route }: any) {
     };
 
     const handleRepeat = () => {
+        analyticsService.historyRepeatClicked('detail');
         navigation.navigate('HomeTabs', {
             screen: 'Start',
             params: { repeatFrom: { destination: entry.destination, stops: entry.stops ?? [] } },

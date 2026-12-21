@@ -1,12 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useJourneyHistoryStore, JourneyHistoryEntry } from '../store/useJourneyHistoryStore';
 import { useJourneyStore } from '../store/useJourneyStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { journeyHistoryService } from '../services/journeyHistoryService';
 import { journeyService } from '../services/journeyService';
+import { analyticsService } from '../services/analyticsService';
 import { useThemeColors } from '../utils/theme';
 import AdBanner from '../components/AdBanner';
 
@@ -20,6 +22,25 @@ export default function JourneyHistoryScreen({ navigation }: any) {
     const journeyId = useJourneyStore((state) => state.journeyId);
     const setActiveJourney = useJourneyStore((state) => state.setActiveJourney);
     const colors = useThemeColors();
+
+    // One view per visit to the tab: coming back from a journey opened on top of
+    // it doesn't count again, but coming back from another tab does.
+    const viewCounted = useRef(false);
+    useFocusEffect(
+        useCallback(() => {
+            if (viewCounted.current) return;
+            viewCounted.current = true;
+            analyticsService.historyViewed(useJourneyHistoryStore.getState().entries.length);
+        }, [])
+    );
+    useEffect(
+        () =>
+            navigation.addListener('state', (event: any) => {
+                const { routes, index } = event.data.state;
+                if (routes[index].name !== 'History') viewCounted.current = false;
+            }),
+        [navigation]
+    );
 
     // Sort by the date shown on each row (ended date once a journey has ended,
     // otherwise when it started) - the store's own order can drift from this
@@ -54,6 +75,7 @@ export default function JourneyHistoryScreen({ navigation }: any) {
     const uid = useAuthStore((state) => state.uid);
 
     const handleDelete = (entry: JourneyHistoryEntry) => {
+        analyticsService.historyDeleteClicked('list');
         Alert.alert(
             'Delete journey?',
             'This removes it from your history. The other members keep their own copies.',
@@ -63,6 +85,7 @@ export default function JourneyHistoryScreen({ navigation }: any) {
                     text: 'Delete',
                     style: 'destructive',
                     onPress: () => {
+                        analyticsService.historyDeleted('list');
                         removeEntry(entry.id);
                         if (uid) {
                             journeyHistoryService.deleteEntry(uid, entry.id).catch((error) => {
@@ -76,6 +99,7 @@ export default function JourneyHistoryScreen({ navigation }: any) {
     };
 
     const handleRepeat = (entry: JourneyHistoryEntry) => {
+        analyticsService.historyRepeatClicked('list');
         navigation.navigate('HomeTabs', {
             screen: 'Start',
             params: { repeatFrom: { destination: entry.destination, stops: entry.stops ?? [] } },

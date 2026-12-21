@@ -24,6 +24,20 @@ describe('analyticsService', () => {
         ]);
     });
 
+    test('logs history actions with where they happened', () => {
+        analyticsService.historyViewed(3);
+        analyticsService.historyRepeatClicked('list');
+        analyticsService.historyDeleteClicked('detail');
+        analyticsService.historyDeleted('detail');
+
+        expect((logEvent as jest.Mock).mock.calls).toEqual([
+            ['analytics', 'history_viewed', { journeys_count: 3 }],
+            ['analytics', 'history_repeat_clicked', { source: 'list' }],
+            ['analytics', 'history_delete_clicked', { source: 'detail' }],
+            ['analytics', 'history_deleted', { source: 'detail' }],
+        ]);
+    });
+
     test('does not throw when logging fails', () => {
         (logEvent as jest.Mock).mockImplementationOnce(() => {
             throw new Error('native module missing');

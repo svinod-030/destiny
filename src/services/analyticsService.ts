@@ -2,6 +2,7 @@ import { getAnalytics, logEvent, setAnalyticsCollectionEnabled } from '@react-na
 
 export type JoinMethod = 'code' | 'qr_camera' | 'qr_gallery';
 export type JoinFailureReason = 'not_found' | 'error';
+export type HistorySource = 'list' | 'detail';
 
 // Analytics must never break the feature it's measuring, so failures are only logged.
 const safely = (action: () => unknown) => {
@@ -40,4 +41,10 @@ export const analyticsService = {
     joinFailed: (reason: JoinFailureReason) => log('join_failed', { reason }),
     journeyEnded: (memberCount: number) => log('journey_ended', { member_count: memberCount }),
     journeyLeft: () => log('journey_left'),
+    historyViewed: (journeysCount: number) => log('history_viewed', { journeys_count: journeysCount }),
+    historyDetailViewed: () => log('history_detail_viewed'),
+    historyRepeatClicked: (source: HistorySource) => log('history_repeat_clicked', { source }),
+    // Tapping Delete only opens a confirmation, so the tap and the deletion are counted apart.
+    historyDeleteClicked: (source: HistorySource) => log('history_delete_clicked', { source }),
+    historyDeleted: (source: HistorySource) => log('history_deleted', { source }),
 };
