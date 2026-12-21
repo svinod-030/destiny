@@ -115,7 +115,8 @@ export default function JourneyMapScreen({ navigation }: any) {
                     Object.keys(previous.members).sort().join() !== Object.keys(updated.members).sort().join();
                 const stopsChanged =
                     !!previous && JSON.stringify(previous.stops ?? []) !== JSON.stringify(updated.stops ?? []);
-                if (membersChanged || stopsChanged) {
+                // The first snapshot syncs too: people may have left while this screen was closed.
+                if (!previous || membersChanged || stopsChanged) {
                     syncHistory(updated);
                 }
                 journeyRef.current = updated;
