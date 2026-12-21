@@ -114,12 +114,13 @@ describe('journeyService', () => {
 
     describe('updateMemberProgress', () => {
         test('writes road distance and time without touching the position', async () => {
-            await journeyService.updateMemberProgress('ABC123', 'member-uid', 900, 12_300);
+            await journeyService.updateMemberProgress('ABC123', 'member-uid', 900, 12_300, 'route-1');
 
             const [, update] = (updateDoc as jest.Mock).mock.calls[0];
             expect(update).toEqual({
                 'members.member-uid.etaSeconds': 900,
                 'members.member-uid.remainingMeters': 12_300,
+                'members.member-uid.routeKey': 'route-1',
             });
         });
     });
@@ -219,6 +220,40 @@ describe('journeyService', () => {
 
             expect(onUpdate).not.toHaveBeenCalled();
             expect(onError).toHaveBeenCalledWith(expect.any(Error));
+        });
+    });
+
+    test('rejoining over a nameless leftover entry adds the member again', async () => {
+        (getDoc as jest.Mock).mockResolvedValueOnce({
+            exists: () => true,
+            data: () => ({ members: { 'member-uid': { etaSeconds: 1 } } }),
+        });
+
+        const result = await journeyService.joinJourney('ABC123', 'member-uid', 'Sam');
+
+        expect(result?.isNewMember).toBe(true);
+        expect(result?.journey.members['member-uid'].name).toBe('Sam');
+    });
+
+    describe('after leaving', () => {
+        test('a late update does not put the member back', async () => {
+            await journeyService.leaveJourney('GONE01', 'member-uid');
+            (updateDoc as jest.Mock).mockClear();
+
+            await journeyService.updateMemberProgress('GONE01', 'member-uid', 900, 12_300);
+            await journeyService.updateMemberLocation('GONE01', 'member-uid', 12.34, 56.78);
+
+            expect(updateDoc).not.toHaveBeenCalled();
+        });
+
+        test('updates resume if leaving failed', async () => {
+            (updateDoc as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+            await expect(journeyService.leaveJourney('STAY01', 'member-uid')).rejects.toThrow('offline');
+            (updateDoc as jest.Mock).mockClear();
+
+            await journeyService.updateMemberProgress('STAY01', 'member-uid', 900, 12_300);
+
+            expect(updateDoc).toHaveBeenCalledTimes(1);
         });
     });
 });

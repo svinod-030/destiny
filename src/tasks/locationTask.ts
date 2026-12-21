@@ -65,7 +65,8 @@ TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
             location.coords.heading,
             arrived,
             progress?.etaSeconds,
-            progress?.remainingMeters
+            progress?.remainingMeters,
+            progress?.routeKey
         );
         await recordLocationSent({ lat: location.coords.latitude, lng: location.coords.longitude }, location.timestamp);
     } catch (e) {

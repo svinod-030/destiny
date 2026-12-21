@@ -19,6 +19,8 @@ export interface JourneyMember {
     etaSeconds?: number | null;
     // Road metres left to the destination (via the stops), measured the same way.
     remainingMeters?: number | null;
+    // Which route those two were measured on; they're ignored once it's been edited.
+    routeKey?: string | null;
     updatedAt: string | null;
 }
 

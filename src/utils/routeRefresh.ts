@@ -27,6 +27,13 @@ export const routeKeyFor = (stops: Point[], destination: Point): string =>
     [...stops, destination].map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|');
 
 /**
+ * The viewer's own route changes when a stop is reached, and also when the journey is
+ * edited, even if only a stop already reached was touched.
+ */
+export const viewerRouteKey = (journeyStops: Point[], stopsToGo: Point[], destination: Point): string =>
+    `${routeKeyFor(journeyStops, destination)}/${routeKeyFor(stopsToGo, destination)}`;
+
+/**
  * The route is refetched when the stops/destination change right away, and otherwise
  * only after a minimum interval and once the person has moved a good way from where
  * the last route started - so live location updates (every few seconds) don't each
@@ -50,6 +57,3 @@ export const shouldRefreshRoute = (
     const moved = distanceInMeters(last.origin.lat, last.origin.lng, origin.lat, origin.lng);
     return moved >= (offRoute ? OFF_ROUTE_MOVED_METERS : MOVED_FAR_METERS);
 };
-
-export const stopsStillAhead = <T extends Point>(stops: T[], origin: Point): T[] =>
-    stops.filter((s) => distanceInMeters(origin.lat, origin.lng, s.lat, s.lng) > STOP_REACHED_METERS);

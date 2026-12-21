@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ARRIVAL_THRESHOLD_METERS, distanceInMeters } from './geo';
 import { LatLng } from './polyline';
 import { progressOnPath } from './routeProgress';
+import { routeKeyFor } from './routeRefresh';
+import { stopsToVisit } from './visitedStops';
 
 interface Point {
     lat: number;
@@ -17,6 +19,9 @@ export interface EtaAnchor {
     distanceMeters: number;
     path: LatLng[];
     destination: Point;
+    // The journey's stops and which route (stops plus destination) this one is for.
+    stops?: Point[];
+    routeKey?: string;
     // How far along the line the last position was.
     alongMeters?: number;
 }
@@ -49,13 +54,16 @@ export const estimateProgress = (anchor: EtaAnchor, pos: Point): RouteProgress |
 export const buildEtaAnchor = (
     journeyId: string,
     route: { durationSeconds: number; distanceMeters: number; coordinates: LatLng[] },
-    destination: Point
+    destination: Point,
+    stops: Point[] = []
 ): EtaAnchor => ({
     journeyId,
     durationSeconds: route.durationSeconds,
     distanceMeters: route.distanceMeters,
     path: route.coordinates,
     destination,
+    stops,
+    routeKey: routeKeyFor(stops, destination),
 });
 
 const ANCHOR_KEY = 'destiny-eta-anchor';
@@ -81,10 +89,16 @@ const getEtaAnchor = async (): Promise<EtaAnchor | null> => {
 };
 
 /** Progress for a position on this journey, or null when there's no route to measure on. */
-export const currentProgress = async (journeyId: string, pos: Point): Promise<RouteProgress | null> => {
+export const currentProgress = async (
+    journeyId: string,
+    pos: Point
+): Promise<(RouteProgress & { routeKey?: string }) | null> => {
     const anchor = await getEtaAnchor();
     if (!anchor || anchor.journeyId !== journeyId) return null;
+    // Every position passes through here, so this is where reached stops get noticed.
+    await stopsToVisit(journeyId, anchor.stops ?? [], pos);
     const progress = estimateProgress(anchor, pos);
-    if (progress) anchor.alongMeters = progress.alongMeters;
-    return progress;
+    if (!progress) return null;
+    anchor.alongMeters = progress.alongMeters;
+    return { ...progress, routeKey: anchor.routeKey };
 };

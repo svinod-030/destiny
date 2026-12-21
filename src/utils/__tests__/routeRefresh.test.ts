@@ -1,7 +1,7 @@
 import {
     shouldRefreshRoute,
+    viewerRouteKey,
     routeKeyFor,
-    stopsStillAhead,
     LastFetch,
     MIN_REFRESH_INTERVAL_MS,
     RETRY_AFTER_FAILURE_MS,
@@ -48,17 +48,6 @@ describe('shouldRefreshRoute', () => {
     });
 });
 
-describe('stopsStillAhead', () => {
-    it('drops stops already reached and keeps the rest in order', () => {
-        const stops = [
-            { lat: 17.4001, lng: 78.4 }, // ~11 m away - reached
-            { lat: 17.45, lng: 78.45 },
-            { lat: 17.48, lng: 78.48 },
-        ];
-        expect(stopsStillAhead(stops, origin)).toEqual([stops[1], stops[2]]);
-    });
-});
-
 describe('shouldRefreshRoute off the route', () => {
     const last = { origin: { lat: 17.2, lng: 78.2 }, routeKey: 'k', at: 0, failed: false };
     const moved = { lat: 17.203, lng: 78.2 }; // about 330 m on
@@ -70,5 +59,20 @@ describe('shouldRefreshRoute off the route', () => {
 
     it('still waits a little between calls', () => {
         expect(shouldRefreshRoute(last, moved, 'k', 10_000, true)).toBe(false);
+    });
+});
+
+describe('viewerRouteKey', () => {
+    const destination = { lat: 17.5, lng: 78.5 };
+    const passed = { lat: 17.3, lng: 78.3 };
+    const ahead = { lat: 17.4, lng: 78.4 };
+    const before = viewerRouteKey([passed, ahead], [ahead], destination);
+
+    test('changes when a stop already reached is removed from the journey', () => {
+        expect(viewerRouteKey([ahead], [ahead], destination)).not.toBe(before);
+    });
+
+    test('changes when a stop is reached', () => {
+        expect(viewerRouteKey([passed, ahead], [], destination)).not.toBe(before);
     });
 });

@@ -1,4 +1,12 @@
-import { buildEtaAnchor, estimateProgress } from '../etaAnchor';
+import { buildEtaAnchor, currentProgress, estimateProgress, setEtaAnchor } from '../etaAnchor';
+import { routeKeyFor } from '../routeRefresh';
+import { stopsToVisit } from '../visitedStops';
+
+jest.mock('@react-native-async-storage/async-storage', () => ({
+    getItem: jest.fn(() => Promise.resolve(null)),
+    setItem: jest.fn(() => Promise.resolve()),
+    removeItem: jest.fn(() => Promise.resolve()),
+}));
 
 // Due north then due east: the road is much longer than the straight line.
 const path = [
@@ -38,5 +46,19 @@ describe('estimateProgress', () => {
 
     it('ignores anchors saved without a route line', () => {
         expect(estimateProgress({ ...anchor, path: undefined as never }, { lat: 17.2, lng: 78.2 })).toBeNull();
+    });
+});
+
+describe('currentProgress', () => {
+    const stop = { lat: 17.3, lng: 78.2 };
+
+    it('says which route it measured on, and notes stops passed on the way', async () => {
+        await setEtaAnchor(
+            buildEtaAnchor('J2', { durationSeconds: 1800, distanceMeters: 22_000, coordinates: path }, dest, [stop])
+        );
+
+        expect(await currentProgress('J2', stop)).toMatchObject({ routeKey: routeKeyFor([stop], dest) });
+        // Well past the stop now: it stays visited.
+        expect(await stopsToVisit('J2', [stop], { lat: 17.3, lng: 78.25 })).toEqual([]);
     });
 });

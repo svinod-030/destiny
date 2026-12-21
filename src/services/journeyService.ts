@@ -10,6 +10,7 @@ import {
 import { db } from '../utils/firebase';
 import { Journey, Destination, JourneyMember } from '../types/journey';
 import { colorForId } from '../utils/color';
+import { cleanJourney } from '../utils/cleanJourney';
 
 const JOURNEYS_COLLECTION = 'journeys';
 
@@ -17,6 +18,11 @@ const JOURNEYS_COLLECTION = 'journeys';
 const generateJourneyId = () => {
     return Math.random().toString(36).substring(2, 8).toUpperCase();
 };
+
+// Journeys this phone has left. An update still on its way (a route or position that
+// arrives just after leaving) would otherwise put the person back, without a name.
+const departed = new Set<string>();
+const membership = (journeyId: string, memberId: string) => `${journeyId}/${memberId}`;
 
 export const journeyService = {
     /**
@@ -71,12 +77,14 @@ export const journeyService = {
         memberId: string,
         memberName: string
     ): Promise<{ journey: Journey; isNewMember: boolean } | null> => {
+        departed.delete(membership(journeyId, memberId));
         const journeyRef = doc(db, JOURNEYS_COLLECTION, journeyId);
         const snapshot = await getDoc(journeyRef);
         if (!snapshot.exists()) return null;
 
         const journey = snapshot.data() as Journey;
-        const isNewMember = !journey.members[memberId];
+        // An entry with no name is a leftover from a late update, not a member.
+        const isNewMember = !journey.members[memberId]?.name;
         if (isNewMember) {
             const member: JourneyMember = {
                 id: memberId,
@@ -115,8 +123,10 @@ export const journeyService = {
         heading?: number | null,
         hasArrived?: boolean,
         etaSeconds?: number | null,
-        remainingMeters?: number | null
+        remainingMeters?: number | null,
+        routeKey?: string
     ): Promise<void> => {
+        if (departed.has(membership(journeyId, memberId))) return;
         const journeyRef = doc(db, JOURNEYS_COLLECTION, journeyId);
         const now = new Date().toISOString();
 
@@ -127,6 +137,7 @@ export const journeyService = {
             [`members.${memberId}.updatedAt`]: now,
             [`members.${memberId}.etaSeconds`]: hasArrived ? 0 : etaSeconds ?? null,
             [`members.${memberId}.remainingMeters`]: hasArrived ? 0 : remainingMeters ?? null,
+            [`members.${memberId}.routeKey`]: routeKey ?? null,
             lastUpdatedAt: now,
         };
         if (hasArrived) {
@@ -145,11 +156,14 @@ export const journeyService = {
         journeyId: string,
         memberId: string,
         etaSeconds: number,
-        remainingMeters: number
+        remainingMeters: number,
+        routeKey?: string
     ): Promise<void> => {
+        if (departed.has(membership(journeyId, memberId))) return;
         await updateDoc(doc(db, JOURNEYS_COLLECTION, journeyId), {
             [`members.${memberId}.etaSeconds`]: etaSeconds,
             [`members.${memberId}.remainingMeters`]: remainingMeters,
+            [`members.${memberId}.routeKey`]: routeKey ?? null,
         });
     },
 
@@ -158,10 +172,17 @@ export const journeyService = {
      */
     leaveJourney: async (journeyId: string, memberId: string): Promise<void> => {
         const journeyRef = doc(db, JOURNEYS_COLLECTION, journeyId);
-        await updateDoc(journeyRef, {
-            [`members.${memberId}`]: deleteField(),
-            lastUpdatedAt: new Date().toISOString(),
-        });
+        departed.add(membership(journeyId, memberId));
+        try {
+            await updateDoc(journeyRef, {
+                [`members.${memberId}`]: deleteField(),
+                lastUpdatedAt: new Date().toISOString(),
+            });
+        } catch (error) {
+            // Still in the journey, so keep sharing.
+            departed.delete(membership(journeyId, memberId));
+            throw error;
+        }
     },
 
     /**
@@ -202,7 +223,7 @@ export const journeyService = {
             journeyRef,
             (snapshot) => {
                 if (snapshot.exists()) {
-                    onUpdate(snapshot.data() as Journey);
+                    onUpdate(cleanJourney(snapshot.data() as Journey));
                 } else if (onError) {
                     onError(new Error('Journey not found'));
                 }
@@ -219,6 +240,6 @@ export const journeyService = {
     getJourney: async (journeyId: string): Promise<Journey | null> => {
         const journeyRef = doc(db, JOURNEYS_COLLECTION, journeyId);
         const snapshot = await getDoc(journeyRef);
-        return snapshot.exists() ? (snapshot.data() as Journey) : null;
+        return snapshot.exists() ? cleanJourney(snapshot.data() as Journey) : null;
     },
 };

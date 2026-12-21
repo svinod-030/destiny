@@ -2,18 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import * as Location from 'expo-location';
 import { journeyService } from '../services/journeyService';
+import { BACKGROUND_LOCATION_TASK, setBackgroundLocationTarget } from '../tasks/locationTask';
 import {
-    BACKGROUND_LOCATION_TASK,
-    setBackgroundLocationTarget,
-    clearBackgroundLocationTarget,
-} from '../tasks/locationTask';
-import {
-    showJourneyNotification,
-    dismissJourneyNotification,
-    ensureNotificationPermission,
-    JOURNEY_NOTIFICATION_TITLE,
-    JOURNEY_NOTIFICATION_BODY,
-} from '../utils/journeyNotification';
+    beginSharing,
+    SharingSession,
+    startBackgroundUpdates,
+    stopBackgroundUpdates,
+    WATCH_OPTIONS,
+} from '../utils/locationSharing';
 import { distanceInMeters, hasArrived } from '../utils/geo';
 import { currentProgress, setEtaAnchor } from '../utils/etaAnchor';
 import { analyticsService } from '../services/analyticsService';
@@ -34,31 +30,6 @@ interface UseLiveLocationOptions {
     destination: Coordinate | null;
 }
 
-const WATCH_OPTIONS: Location.LocationOptions = {
-    // GPS-grade: the coarser setting can be ~100 m out, which shows up in the distances.
-    accuracy: Location.Accuracy.High,
-    timeInterval: 8000,
-    distanceInterval: 15,
-};
-
-const startBackgroundUpdates = async (journeyId: string, memberId: string, destination: Coordinate | null) => {
-    await setBackgroundLocationTarget(journeyId, memberId, destination);
-
-    // Started every time, even if the task is already registered: a registration
-    // outlives the app being killed, but the service doing the work doesn't. Starting
-    // again is safe - it restarts the updates and brings the service back if needed.
-    // Permission comes first, or Android 13+ keeps the service's notification hidden.
-    await ensureNotificationPermission();
-    await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, {
-        ...WATCH_OPTIONS,
-        foregroundService: {
-            notificationTitle: JOURNEY_NOTIFICATION_TITLE,
-            notificationBody: JOURNEY_NOTIFICATION_BODY,
-        },
-    });
-    await showJourneyNotification();
-};
-
 // Foreground-only by default (updates pause while the app is backgrounded, so no
 // "Always Allow" prompt is needed just to use the app). If the user opts into
 // background access when prompted at journey start, we switch to a background
@@ -69,6 +40,7 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
     const [showBackgroundPrompt, setShowBackgroundPrompt] = useState(false);
     const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
     const sharesInBackgroundRef = useRef(false);
+    const sessionRef = useRef<SharingSession | null>(null);
 
     // The journey's destination is known asynchronously (after the Firestore doc
     // loads), slightly after tracking starts - a ref lets the location callbacks
@@ -86,7 +58,8 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
     useEffect(() => {
         if (!enabled || !journeyId || !memberId) return;
 
-        let isMounted = true;
+        const session = beginSharing();
+        sessionRef.current = session;
 
         const pushLocation = (location: Location.LocationObject) => {
             const dest = destinationRef.current;
@@ -108,38 +81,43 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
                     location.coords.heading,
                     arrived,
                     progress?.etaSeconds,
-                    progress?.remainingMeters
+                    progress?.remainingMeters,
+                    progress?.routeKey
                 )
             );
         };
 
         const startForegroundWatch = async () => {
-            subscriptionRef.current = await Location.watchPositionAsync(WATCH_OPTIONS, (location) => {
+            const subscription = await Location.watchPositionAsync(WATCH_OPTIONS, (location) => {
                 pushLocation(location).catch((error) => {
                     console.error('Failed to push location:', error);
                     reportLocationFailure('send', 'foreground', error);
                 });
             });
+            if (session.isCurrent()) subscriptionRef.current = subscription;
+            else subscription.remove();
         };
 
         const start = async () => {
             const { status } = await Location.requestForegroundPermissionsAsync();
+            if (!session.isCurrent()) return;
             if (status !== 'granted') {
-                if (isMounted) setPermissionDenied(true);
+                setPermissionDenied(true);
                 return;
             }
-            if (isMounted) setPermissionDenied(false);
+            setPermissionDenied(false);
 
             // A spell still open here means the app was killed while in the background.
             await endBackgroundSession(true);
 
             const { status: backgroundStatus } = await Location.getBackgroundPermissionsAsync();
+            if (!session.isCurrent()) return;
             if (backgroundStatus === 'granted') {
-                if (isMounted) setIsBackgroundEnabled(true);
+                setIsBackgroundEnabled(true);
                 sharesInBackgroundRef.current = true;
-                await startBackgroundUpdates(journeyId, memberId, destinationRef.current);
+                await startBackgroundUpdates(session, journeyId, memberId, destinationRef.current);
             } else {
-                if (isMounted) setShowBackgroundPrompt(true);
+                setShowBackgroundPrompt(true);
                 await startForegroundWatch();
             }
         };
@@ -157,36 +135,32 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
         });
 
         return () => {
-            isMounted = false;
+            session.end();
             appState.remove();
             sharesInBackgroundRef.current = false;
             clearLocationDiagnostics();
             subscriptionRef.current?.remove();
             subscriptionRef.current = null;
-            clearBackgroundLocationTarget().catch(() => { });
             setEtaAnchor(null).catch(() => { });
-            dismissJourneyNotification();
-            Location.hasStartedLocationUpdatesAsync(BACKGROUND_LOCATION_TASK)
-                .then((started) => {
-                    if (started) return Location.stopLocationUpdatesAsync(BACKGROUND_LOCATION_TASK);
-                })
-                .catch(() => { });
+            stopBackgroundUpdates();
         };
     }, [enabled, journeyId, memberId]);
 
     const enableBackgroundTracking = async (): Promise<boolean> => {
         setShowBackgroundPrompt(false);
         const { status } = await Location.requestBackgroundPermissionsAsync();
-        if (status !== 'granted' || !journeyId || !memberId) return false;
+        const session = sessionRef.current;
+        if (status !== 'granted' || !journeyId || !memberId || !session?.isCurrent()) return false;
 
         subscriptionRef.current?.remove();
         subscriptionRef.current = null;
         try {
-            await startBackgroundUpdates(journeyId, memberId, destinationRef.current);
+            await startBackgroundUpdates(session, journeyId, memberId, destinationRef.current);
         } catch (error) {
             analyticsService.locationStartFailed(failureReason(error));
             throw error;
         }
+        if (!session.isCurrent()) return false;
         sharesInBackgroundRef.current = true;
         setIsBackgroundEnabled(true);
         return true;
