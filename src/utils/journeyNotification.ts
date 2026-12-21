@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
 const CHANNEL_ID = 'journey-in-progress';
@@ -14,23 +15,37 @@ const ensureChannel = async () => {
     channelReady = true;
 };
 
-// A persistent (non-swipeable) notification shown only while location is being
-// shared in the background, so it's always obvious to the user that tracking
-// is still active even when RoadTrip isn't the app on screen.
-export const showJourneyNotification = async () => {
+export const JOURNEY_NOTIFICATION_TITLE = 'Journey in progress';
+export const JOURNEY_NOTIFICATION_BODY = 'Sharing your location with your group, even in the background.';
+
+/** Asks for notification permission if needed. False when it isn't available. */
+export const ensureNotificationPermission = async (): Promise<boolean> => {
     try {
         const { status } = await Notifications.getPermissionsAsync();
-        if (status !== 'granted') {
-            const result = await Notifications.requestPermissionsAsync();
-            if (result.status !== 'granted') return;
-        }
+        if (status === 'granted') return true;
+        return (await Notifications.requestPermissionsAsync()).status === 'granted';
+    } catch (e) {
+        console.error('Failed to get notification permission:', e);
+        return false;
+    }
+};
+
+// A persistent (non-swipeable) notification shown only while location is being
+// shared in the background, so it's always obvious to the user that tracking
+// is still active even when RoadTrip isn't the app on screen. iOS only: Android
+// already requires one for the location service (see useLiveLocation), and a
+// second one would just repeat it.
+export const showJourneyNotification = async () => {
+    if (Platform.OS === 'android') return;
+    try {
+        if (!(await ensureNotificationPermission())) return;
 
         await ensureChannel();
         await Notifications.scheduleNotificationAsync({
             identifier: NOTIFICATION_ID,
             content: {
-                title: 'Journey in progress',
-                body: 'Sharing your location with your group, even in the background.',
+                title: JOURNEY_NOTIFICATION_TITLE,
+                body: JOURNEY_NOTIFICATION_BODY,
                 sticky: true,
                 autoDismiss: false,
             },

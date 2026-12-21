@@ -6,7 +6,13 @@ import {
     setBackgroundLocationTarget,
     clearBackgroundLocationTarget,
 } from '../tasks/locationTask';
-import { showJourneyNotification, dismissJourneyNotification } from '../utils/journeyNotification';
+import {
+    showJourneyNotification,
+    dismissJourneyNotification,
+    ensureNotificationPermission,
+    JOURNEY_NOTIFICATION_TITLE,
+    JOURNEY_NOTIFICATION_BODY,
+} from '../utils/journeyNotification';
 import { distanceInMeters, hasArrived } from '../utils/geo';
 import { currentProgress, setEtaAnchor } from '../utils/etaAnchor';
 
@@ -31,11 +37,13 @@ const startBackgroundUpdates = async (journeyId: string, memberId: string, desti
     const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(BACKGROUND_LOCATION_TASK);
     if (alreadyStarted) return;
 
+    // Before the service starts, or Android 13+ keeps its notification hidden.
+    await ensureNotificationPermission();
     await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, {
         ...WATCH_OPTIONS,
         foregroundService: {
-            notificationTitle: 'RoadTrip is sharing your location',
-            notificationBody: 'Your group can see your live position for this journey.',
+            notificationTitle: JOURNEY_NOTIFICATION_TITLE,
+            notificationBody: JOURNEY_NOTIFICATION_BODY,
         },
     });
     await showJourneyNotification();
