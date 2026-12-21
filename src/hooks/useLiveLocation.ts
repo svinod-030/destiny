@@ -34,10 +34,11 @@ const WATCH_OPTIONS: Location.LocationOptions = {
 
 const startBackgroundUpdates = async (journeyId: string, memberId: string, destination: Coordinate | null) => {
     await setBackgroundLocationTarget(journeyId, memberId, destination);
-    const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(BACKGROUND_LOCATION_TASK);
-    if (alreadyStarted) return;
 
-    // Before the service starts, or Android 13+ keeps its notification hidden.
+    // Started every time, even if the task is already registered: a registration
+    // outlives the app being killed, but the service doing the work doesn't. Starting
+    // again is safe - it restarts the updates and brings the service back if needed.
+    // Permission comes first, or Android 13+ keeps the service's notification hidden.
     await ensureNotificationPermission();
     await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, {
         ...WATCH_OPTIONS,
@@ -126,7 +127,7 @@ export const useLiveLocation = ({ journeyId, memberId, enabled, destination }: U
             }
         };
 
-        start();
+        start().catch((error) => console.error('Failed to start location sharing:', error));
 
         return () => {
             isMounted = false;
