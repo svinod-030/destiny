@@ -25,6 +25,7 @@ import { showArrivalNotification, showMemberJoinedNotification, showMemberLeftNo
 import { toHistoryMembers } from '../utils/historyMembers';
 import { openDirections } from '../utils/openDirections';
 import { useJourneyRoute } from '../hooks/useJourneyRoute';
+import { analyticsService } from '../services/analyticsService';
 import AdBanner from '../components/AdBanner';
 
 const getFitCoordinates = (journey: Journey) => [
@@ -217,8 +218,10 @@ export default function JourneyMapScreen({ navigation }: any) {
                         try {
                             if (isCreator) {
                                 await journeyService.endJourney(journeyId);
+                                analyticsService.journeyEnded(Object.keys(journey.members).length);
                             } else {
                                 await journeyService.leaveJourney(journeyId, uid);
+                                analyticsService.journeyLeft();
                             }
                             addHistoryEntry({
                                 id: journey.id,
@@ -377,7 +380,10 @@ export default function JourneyMapScreen({ navigation }: any) {
 
                 <View className="absolute top-4 right-4 gap-3 items-end">
                     <TouchableOpacity
-                        onPress={() => setShareVisible(true)}
+                        onPress={() => {
+                            analyticsService.inviteOpened();
+                            setShareVisible(true);
+                        }}
                         accessibilityRole="button"
                         accessibilityLabel="Share journey invite"
                         accessibilityHint="Opens your journey code and QR code to share with others"

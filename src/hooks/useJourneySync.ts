@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { journeyService } from '../services/journeyService';
+import { analyticsService } from '../services/analyticsService';
 import { Journey } from '../types/journey';
 
 export const useJourneySync = () => {
@@ -10,22 +11,24 @@ export const useJourneySync = () => {
         journeyId: string,
         memberId: string,
         memberName: string
-    ): Promise<Journey | null> => {
+    ): Promise<{ journey: Journey; isNewMember: boolean } | null> => {
         setIsLoading(true);
         setError(null);
         try {
-            const journey = await journeyService.joinJourney(
+            const result = await journeyService.joinJourney(
                 journeyId.trim().toUpperCase(),
                 memberId,
                 memberName
             );
-            if (!journey) {
+            if (!result) {
+                analyticsService.joinFailed('not_found');
                 setError('Journey not found. Please check the code.');
                 return null;
             }
-            return journey;
+            return result;
         } catch (e) {
             console.error('Join journey error:', e);
+            analyticsService.joinFailed('error');
             setError('Failed to connect. Please try again.');
             return null;
         } finally {

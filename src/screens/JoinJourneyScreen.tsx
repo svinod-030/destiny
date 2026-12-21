@@ -23,6 +23,7 @@ import { useJourneyStore } from '../store/useJourneyStore';
 import { useJourneyHistoryStore } from '../store/useJourneyHistoryStore';
 import { useThemeColors } from '../utils/theme';
 import { toHistoryMembers } from '../utils/historyMembers';
+import { analyticsService, JoinMethod } from '../services/analyticsService';
 import AdBanner from '../components/AdBanner';
 import { PermissionDisclosureModal } from '../components/PermissionDisclosureModal';
 
@@ -69,12 +70,12 @@ export default function JoinJourneyScreen({ navigation }: any) {
         }
     };
 
-    const handleBarCodeScanned = ({ data }: { data: string }) => {
+    const handleBarCodeScanned = ({ data }: { data: string }, method: JoinMethod = 'qr_camera') => {
         setScanned(true);
         setIsScanning(false);
         setCodeInput(data);
         if (data && data.length >= 4) {
-            handleJoin(data);
+            handleJoin(data, method);
         }
     };
 
@@ -110,7 +111,7 @@ export default function JoinJourneyScreen({ navigation }: any) {
                 return;
             }
 
-            handleBarCodeScanned({ data: results[0].data });
+            handleBarCodeScanned({ data: results[0].data }, 'qr_gallery');
         } catch (error) {
             console.error('Failed to read QR code from image:', error);
             Alert.alert('Error', 'Could not read that image. Please try again.');
@@ -119,7 +120,7 @@ export default function JoinJourneyScreen({ navigation }: any) {
         }
     };
 
-    const handleJoin = async (codeToJoin?: string) => {
+    const handleJoin = async (codeToJoin?: string, method: JoinMethod = 'code') => {
         const code = codeToJoin || codeInput;
         if (!code.trim()) return;
         if (!uid) {
@@ -130,8 +131,10 @@ export default function JoinJourneyScreen({ navigation }: any) {
             return;
         }
 
-        const journey = await joinJourney(code.trim(), uid, name);
-        if (journey) {
+        const result = await joinJourney(code.trim(), uid, name);
+        if (result) {
+            const { journey, isNewMember } = result;
+            if (isNewMember) analyticsService.journeyJoined(method);
             setActiveJourney(journey.id, 'member');
             const historyEntry = {
                 id: journey.id,

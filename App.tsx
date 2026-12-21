@@ -17,6 +17,7 @@ import { checkVersion } from './src/utils/versionCheckService';
 import { setupAppCheck } from './src/utils/appCheck';
 import { featureConfigService } from './src/services/featureConfigService';
 import { journeyHistoryService } from './src/services/journeyHistoryService';
+import { analyticsService } from './src/services/analyticsService';
 import './src/tasks/locationTask';
 
 // Ensures the "journey in progress" notification stays visible even if the
@@ -33,6 +34,7 @@ Notifications.setNotificationHandler({
 // As early as possible, before any Firestore/Functions calls fire, so every
 // request in the app carries an App Check token from the start.
 setupAppCheck();
+analyticsService.init();
 
 // Caps system font-scale growth app-wide, before anything renders. Headings,
 // buttons, and the tab bar use fixed-size containers that weren't built to
@@ -120,7 +122,12 @@ export default function App() {
   return (
     <>
       {!hasSeenOnboarding ? (
-        <OnboardingScreen onDone={markOnboardingSeen} />
+        <OnboardingScreen
+          onDone={() => {
+            analyticsService.onboardingFinished();
+            markOnboardingSeen();
+          }}
+        />
       ) : !name ? (
         <NameEntryScreen />
       ) : (

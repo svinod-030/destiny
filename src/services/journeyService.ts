@@ -63,19 +63,21 @@ export const journeyService = {
     },
 
     /**
-     * Adds a member to an existing journey. Returns the journey, or null if it doesn't exist.
+     * Adds a member to an existing journey. Returns the journey and whether this call added
+     * the member (false for a rejoin), or null if the journey doesn't exist.
      */
     joinJourney: async (
         journeyId: string,
         memberId: string,
         memberName: string
-    ): Promise<Journey | null> => {
+    ): Promise<{ journey: Journey; isNewMember: boolean } | null> => {
         const journeyRef = doc(db, JOURNEYS_COLLECTION, journeyId);
         const snapshot = await getDoc(journeyRef);
         if (!snapshot.exists()) return null;
 
         const journey = snapshot.data() as Journey;
-        if (!journey.members[memberId]) {
+        const isNewMember = !journey.members[memberId];
+        if (isNewMember) {
             const member: JourneyMember = {
                 id: memberId,
                 name: memberName,
@@ -97,7 +99,7 @@ export const journeyService = {
             journey.members[memberId] = member;
         }
 
-        return journey;
+        return { journey, isNewMember };
     },
 
     /**

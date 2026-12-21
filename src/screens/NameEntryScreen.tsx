@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../store/useAuthStore';
 import { useThemeColors } from '../utils/theme';
+import { analyticsService } from '../services/analyticsService';
 
 export default function NameEntryScreen() {
     const [input, setInput] = useState('');
@@ -32,6 +33,7 @@ export default function NameEntryScreen() {
     const handleContinue = () => {
         if (!input.trim()) return;
         setName(input);
+        analyticsService.nameSaved();
     };
 
     return (
